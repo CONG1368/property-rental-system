@@ -474,11 +474,6 @@ export function buildContractHTML(data: ContractPrintData): string {
 ${attachmentHtml}
 ${data.attachmentContentHtml || ''}
 
-  <!-- ====== 页脚 ====== -->
-  <div style="text-align:center;margin-top:50px;font-size:10px;color:#aaa;border-top:1px solid #ddd;padding-top:10px">
-    合同编号：${data.contractNo}　|　签订日期：${formatDate(new Date())}
-  </div>
-
 </div>
 </body>
 </html>`;

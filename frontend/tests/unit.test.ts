@@ -456,6 +456,26 @@ describe('合同底部签章区（甲乙双方签约信息，用户 2026-10-10 �
   });
 });
 
+describe('合同打印页脚（用户 2026-10-19 要求：去掉最底部的合同编号/签订日期行）', () => {
+  const base: any = {
+    contractNo: 'HT-FOOT-001', propertyName: 'A栋101', propertyAddress: '示例路1号', propertyArea: 88,
+    tenantName: '张三', tenantIdType: '身份证', tenantIdNumber: '320102199001011234', tenantPhone: '13800138000',
+    startDate: '2026-01-01', endDate: '2026-12-31', rentAmount: 3000, depositAmount: 3000,
+    paymentCycle: '月', status: '起草中', notes: '', companyName: '回归测试物业公司',
+  };
+
+  it('最底部不再输出「合同编号 | 签订日期」这一行', () => {
+    const html = buildContractHTML(base);
+    expect(html).not.toContain('签订日期');
+    // 合同编号只保留抬头那一处（页脚里的第二处已删）
+    expect(html.match(/合同编号：/g)?.length).toBe(1);
+  });
+
+  it('抬头仍打印合同编号（删页脚不等于合同号丢失）', () => {
+    expect(buildContractHTML(base)).toContain('合同编号：HT-FOOT-001');
+  });
+});
+
 describe('合同消防安全约定区块（用户 2026-10-10 要求）', () => {
   const base: any = {
     contractNo: 'HT-FIRE-001', propertyName: 'A栋101', propertyAddress: '示例路1号', propertyArea: 88,
