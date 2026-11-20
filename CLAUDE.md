@@ -118,7 +118,7 @@ node scripts/generate-proposal-pdf.js
 │       ├── models/            # Sequelize 模型（74 个 + index/BaseModel）
 │       ├── routes/            # Express 路由（70 个模块 + index，统一挂载 /api 前缀）
 │       ├── middleware/        # auth / rbac / requireRole / requirePermission / requireConfirmPassword / audit-log / validate / rate-limiter / error-handler
-│       ├── services/          # 业务服务层（49 个）
+│       ├── services/          # 业务服务层（51 个）
 │       ├── jobs/scheduler.ts  # 7 个 cron 定时任务（任务注册表）
 │       └── websocket/         # WebSocket 广播
 ├── electron/                  # Electron 主进程 + preload
@@ -416,11 +416,11 @@ Sequelize `sync()` 只创建新表，不修改已有表的列。**当添加/修�
 |------|------|
 | 后端模型 | 74 个 Sequelize 模型（+ index/BaseModel） |
 | 后端路由模块 | 全部实现（70 个路由模块） |
-| 后端服务 | 全部完整（49 个业务服务） |
+| 后端服务 | 全部完整（51 个业务服务） |
 | 前端页面 | 全部功能完整（87 个页面） |
 | 前端 TypeScript | 0 错误 |
 | 后端 TypeScript | 0 错误 |
-| 后端单元测试 | 56 条通过（vitest，纯函数） |
+| 后端单元测试 | 69 条通过（vitest，纯函数） |
 | 前端单元测试 | 71 条通过（vitest，含打印模板/附件工具/单据渲染/附件正文/条款合并/合同页脚） |
 | 无服务门禁 | `npm run test:static` 6/6 铁律 + 对比度 + 双端类型检查 + ESM 产物校验 |
 
@@ -839,6 +839,22 @@ off('room:status-changed', callback);
 - 前端 `views/finance/TaxManagement.vue` 新增「税率参数」卡片：按 `meta` 动态渲染 6 个输入（百分比字段界面按 % 填、存库存小数）、「保存税率」走密码二次确认、「恢复默认」只回填表单不落库。
 - 启动：`index.ts` Phase 3 调 `ensureTaxRateConfigs()`（与 `ensureMeterPlatformConfig()` 相邻的动态 import 写法）。
 - **验证**：后端单测 5 条（默认费率复现旧公式、改费率按新值、空/非法值回退、区间校验、导出税率默认值）；端到端实测：土地使用税 1.5→3 元/㎡ 后**立刻** 4406.25 → 8812.5（同时证明缓存失效）；借一张已缴账单（8860 元）把房产税 12%→4%，1063.2 → 354.4（= 8860 × 4%），还原回 1063.2；错误密码 403、越界值 400 均有中文提示；审计留痕「税务/修改税率参数」。
+### 账单查重与删除规则（用户 2026-11-20 反馈：装机版账单列表出现重复账单、且无法删除）
+
+**背景（两个真实问题）**：
+1. **重复账单的来路**：自动生成（`services/bill-generator.ts`）按「合同 + 账期」查重、本身幂等；但「手动创建账单」`POST /api/bills` **没有查重**——同合同同账期点两次就建两张（手动账单编号还带 `-M` 后缀，与自动生成的那张并存），列表里就是两条重复账单。
+2. **删不掉的原因**：`DELETE /api/bills/:id` 原先只允许「未缴」状态。重复账单一旦被催缴任务标成「逾期」，按钮怎么点都是 400「仅允许删除未缴状态的账单」；而前端批量删除只显示笼统的「删除失败」，连原因都看不到（截图里「成功删除 0 条，跳过 1 条 … 删除失败」就是这条路径）。
+
+**实现**：
+- `services/bill-duplicates.ts`（新，纯函数）：`isMeterBill()`（`MB-` 前缀是抄表账单，与租金账单同账期共存**不算**重复）、`billDeleteBlockedReason({status,paymentCount,invoiceCount})`（**以有没有收过钱为准**：未缴/逾期且无收款、无开票 → 可删；已缴/部分缴/有收款/已开票 → 拦下并给出中文原因）、`findDuplicateBillGroups()`（按「合同 + 账期」聚合，组内按创建时间升序）、`planDuplicateCleanup()`（每组保留一张：优先有收款记录的，其次最早创建的；同组多张都有收款 → 整组跳过给人工原因）、`describeCleanupPlan()`。
+- `services/bill-cleanup.ts`（新，DB 操作）：`deleteBillCascade()` 在同一事务里删 `bill_items`、`dunning_tasks` 后再删账单；`meterReadingIdFromBillNo()` 解析 `MB-{合同编号}-{账期}-{抄表id}`，删抄表账单时把 `meter_readings.billed` 退回「未生成」以便重新出账。**发票不删**——已开票的账单在规则层就被拦下。
+- 路由 `routes/bills.ts`：① `POST /` 增加同合同同账期查重（排除 `MB-%`），重复时 400 并带上已有账单编号；② `DELETE /:id` 改为按 `billDeleteBlockedReason` 判定 + 级联删除，并挂 `auditLog('账单','删除账单')`；③ 新增 `GET /api/bills/duplicates`（须定义在 `GET /:id` 之前，否则被参数路由吞掉）与 `POST /api/bills/duplicates/cleanup`（`requirePermission('rent','delete')` + `auditLog('账单','清理重复账单')`，支持 `{contractId?, period?}` 限定范围，返回 `{groups, deleted, skipped}`）；数据范围仍走 `getScopedContractIds`。
+- 前端 `views/rent/BillList.vue`：筛选栏新增「清理重复账单」（对话框列出合同/租客/账期/保留账单/将删除/说明，确认后一键清理），行内新增「删除」按钮；批量删除失败时显示后端真实原因（如「该账单已有收款记录……」）而不是「删除失败」，并在删除后刷新列表。
+
+**验证**：后端单测 13 条（抄表账单判定、删除规则 6 种状态组合、重复组聚合、清理计划：无收款保留最早/一张有收款保留它/多张有收款整组跳过、说明文本、抄表编号解析）；临时库（3002 端口 + 演示库副本）端到端实测：同合同同账期连续两次手动创建 → 第二次 **400**「该合同 2099-01 账期已有账单（BL-CT-2024-001-2099-01-M），未重复创建」；注入两张历史重复账单（挂明细+催缴）→ `GET /duplicates` 返回 1 组、`removeCount=2`，`POST /cleanup` 删除 2 张且 `bill_items`/`dunning_tasks` 归零、被保留的账单仍在；「逾期」未收款账单删除成功、「已缴」账单删除返回 400 并提示「该账单已收款，不能删除」；删抄表账单后 `meter_readings.billed` 由「已生成」退回「未生成」。
+
+**边界**：抄表账单（`MB-`）不参与查重也不参与一键清理；同一组里若确实有多张账单都收过款（钱在账上），系统不自动删，只报「需人工核对」——自动清理绝不碰已收款数据。
+
 ### 财务模块安全加固（权限/审计/审批/状态机）
 
 1. **写操作统一防护**：财务全部路由（vouchers/expenses/budgets/accounts/accountBooks/tax/fixedAssets/invoices/bankReconciliation/costAllocation）的每个 POST/PUT/DELETE 都必须同时挂 `requirePermission('finance', 动作)` + `auditLog(模块, 动作)`（已 100% 覆盖）。动作映射：POST=create、PUT=update、DELETE=delete、审批/作废/红冲/折旧=approve、导出=export。

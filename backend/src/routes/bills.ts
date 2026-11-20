@@ -7,9 +7,13 @@ import Property from '../models/Property.js';
 import PaymentRecord from '../models/PaymentRecord.js';
 import { AuthRequest } from '../middleware/auth.js';
 import { Op } from 'sequelize';
+import Invoice from '../models/Invoice.js';
 import { getScopedContractIds, recordInScope } from '../services/data-scope.js';
 import { reconcilePayment } from '../services/payment-reconciler.js';
 import { requirePermission } from '../middleware/rbac.js';
+import { auditLog } from '../middleware/audit-log.js';
+import { billDeleteBlockedReason, findDuplicateBillGroups, planDuplicateCleanup, describeCleanupPlan } from '../services/bill-duplicates.js';
+import { deleteBillCascade } from '../services/bill-cleanup.js';
 
 const router = Router();
 
@@ -73,6 +77,103 @@ router.get('/', async (req: AuthRequest, res) => {
 import { generateBills } from '../services/bill-generator.js';
 import { buildManualBillItems, summarizeItems, lineAmount } from '../services/bill-items.js';
 
+/**
+ * 载入重复账单并生成清理计划（用户 2026-11-20 反馈：装机版出现重复账单）
+ * 同一合同同一账期出现多张租金账单即为重复；抄表账单（MB-）不参与。
+ */
+async function loadDuplicatePlans(where: any) {
+  const bills: any[] = await Bill.findAll({
+    where,
+    include: [{
+      model: Contract, as: 'contract', attributes: ['id', 'contractNo'],
+      include: [
+        { model: Tenant, as: 'tenant', attributes: ['id', 'name'] },
+        { model: Property, as: 'property', attributes: ['id', 'name'] },
+      ],
+    }],
+    order: [['createdAt', 'ASC']],
+  });
+  const plain = bills.map((b: any) => {
+    const j = b.toJSON();
+    return {
+      id: Number(j.id), contractId: Number(j.contractId), period: String(j.period || ''), billNo: String(j.billNo || ''),
+      status: String(j.status || ''), totalAmount: Number(j.totalAmount || 0), createdAt: j.createdAt,
+      contractNo: j.contract?.contractNo || '', tenantName: j.contract?.tenant?.name || '', propertyName: j.contract?.property?.name || '',
+    };
+  });
+  const groups = findDuplicateBillGroups(plain as any);
+  const ids = groups.flatMap((g) => g.bills.map((b) => Number(b.id)));
+  let paidBillIds = new Set<number>();
+  if (ids.length > 0) {
+    const rows: any[] = await PaymentRecord.findAll({ where: { billId: { [Op.in]: ids } }, attributes: ['billId'], raw: true });
+    paidBillIds = new Set(rows.map((r) => Number(r.billId)));
+  }
+  const { plans, removeCount } = planDuplicateCleanup(groups, paidBillIds);
+  const rows = plans.map((p) => ({
+    key: p.contractId + '|' + p.period,
+    contractId: p.contractId,
+    period: p.period,
+    contractNo: p.keep?.contractNo || p.remove[0]?.contractNo || '',
+    tenantName: p.keep?.tenantName || p.remove[0]?.tenantName || '',
+    propertyName: p.keep?.propertyName || p.remove[0]?.propertyName || '',
+    keepBillNo: p.keep ? p.keep.billNo : '-',
+    keepStatus: p.keep ? (p.keep.status || '') : '',
+    removeBillNos: p.remove.map((b) => b.billNo).join('、'),
+    removeCount: p.remove.length,
+    skippedReason: p.skippedReason || '',
+    note: describeCleanupPlan(p),
+  }));
+  return { rows, plans, removeCount };
+}
+
+// GET /api/bills/duplicates — 重复账单检查（须定义在 GET /:id 之前）
+router.get('/duplicates', async (req: AuthRequest, res) => {
+  try {
+    const where: any = {};
+    const scope = await getScopedContractIds(req.userId);
+    if (Array.isArray(scope)) where.contractId = { [Op.in]: scope };
+    const { rows, removeCount } = await loadDuplicatePlans(where);
+    res.json({ code: 200, data: { total: rows.length, removeCount, groups: rows } });
+  } catch (err: any) {
+    res.status(500).json({ code: 500, message: err.message });
+  }
+});
+
+// POST /api/bills/duplicates/cleanup — 一键清理重复账单（保留每组一张，其余无收款的删除）
+router.post('/duplicates/cleanup', requirePermission('rent', 'delete'), auditLog('账单', '清理重复账单'), async (req: AuthRequest, res) => {
+  try {
+    const where: any = {};
+    if (req.body?.contractId) where.contractId = Number(req.body.contractId);
+    if (req.body?.period) where.period = String(req.body.period);
+    const scope = await getScopedContractIds(req.userId);
+    if (Array.isArray(scope)) where.contractId = { [Op.in]: scope };
+    const { plans } = await loadDuplicatePlans(where);
+    let deleted = 0;
+    const skipped: any[] = [];
+    for (const plan of plans) {
+      if (plan.skippedReason) {
+        skipped.push({ contractId: plan.contractId, period: plan.period, reason: plan.skippedReason });
+        continue;
+      }
+      for (const b of plan.remove) {
+        try {
+          await deleteBillCascade(b);
+          deleted++;
+        } catch (err: any) {
+          skipped.push({ billNo: b.billNo, reason: err.message || '删除失败' });
+        }
+      }
+    }
+    res.json({
+      code: 200,
+      data: { groups: plans.length, deleted, skipped },
+      message: deleted > 0 ? '已清理 ' + deleted + ' 张重复账单' : '没有可自动清理的重复账单',
+    });
+  } catch (err: any) {
+    res.status(500).json({ code: 500, message: err.message });
+  }
+});
+
 // POST /api/bills — 手动创建账单
 router.post('/', requirePermission('rent', 'create'), async (req: AuthRequest, res) => {
   try {
@@ -82,6 +183,20 @@ router.post('/', requirePermission('rent', 'create'), async (req: AuthRequest, r
     }
     const contract = await Contract.findByPk(Number(contractId));
     if (!contract) return res.status(404).json({ code: 404, message: '合同不存在' });
+
+    // 查重（用户 2026-11-20 反馈：装机版出现重复账单）：同一合同同一账期只允许一张租金账单，
+    // 否则「生成账单」与「手动创建」各建一张，列表里就是两张重复账单。
+    // 抄表账单（MB- 前缀）是水电费的独立账，不参与这条查重。
+    const existingBill: any = await Bill.findOne({
+      where: { contractId: Number(contractId), period, billNo: { [Op.notLike]: 'MB-%' } },
+      order: [['createdAt', 'ASC']],
+    });
+    if (existingBill) {
+      return res.status(400).json({
+        code: 400,
+        message: '该合同 ' + period + ' 账期已有账单（' + existingBill.billNo + '），未重复创建；如需修改请直接编辑或删除该账单',
+      });
+    }
 
     const rent = Number(rentAmount || 0);
     const water = Number(waterFee || 0);
@@ -127,15 +242,20 @@ router.post('/', requirePermission('rent', 'create'), async (req: AuthRequest, r
 });
 
 // DELETE /api/bills/:id — 删除账单
-router.delete('/:id', requirePermission('rent', 'delete'), async (req: AuthRequest, res) => {
+// 规则（用户 2026-11-20 反馈：重复账单删不掉）：以「有没有收款/开票」为准，
+// 未缴、逾期的未收款账单都能删（重复账单常被催缴标成逾期，旧规则会把它卡死）；
+// 已缴、部分缴、有收款记录、已开票的一律拒绝。删除时级联清理明细与催缴任务。
+router.delete('/:id', requirePermission('rent', 'delete'), auditLog('账单', '删除账单'), async (req: AuthRequest, res) => {
   try {
-    const bill = await Bill.findByPk(req.params.id);
+    const bill: any = await Bill.findByPk(req.params.id);
     if (!bill) return res.status(404).json({ code: 404, message: '账单不存在' });
-    // 只允许删除未缴账单
-    if (bill.status !== '未缴') {
-      return res.status(400).json({ code: 400, message: '仅允许删除未缴状态的账单' });
-    }
-    await bill.destroy();
+    const [paymentCount, invoiceCount] = await Promise.all([
+      PaymentRecord.count({ where: { billId: bill.id } }),
+      Invoice.count({ where: { billId: bill.id } }),
+    ]);
+    const blocked = billDeleteBlockedReason({ status: bill.status, paymentCount, invoiceCount });
+    if (blocked) return res.status(400).json({ code: 400, message: blocked });
+    await deleteBillCascade(bill);
     res.json({ code: 200, message: '账单已删除' });
   } catch (err: any) {
     res.status(500).json({ code: 500, message: err.message });

@@ -4,6 +4,7 @@
     <FilterBar v-model:keyword="filters.keyword" :fields="FILTERS" v-model:values="filters" placeholder="账单期间(YYYY-MM)" :keyword-width="160" @search="fetchData" @reset="onReset">
       <template #actions>
         <el-button @click="$router.push('/rent/bills/calendar')">收租日历</el-button>
+        <el-button @click="openDuplicates">清理重复账单</el-button>
         <el-button type="primary" @click="createVisible = true">手动创建</el-button>
         <el-button type="primary" @click="handleGenerate">生成账单</el-button>
       </template>
@@ -25,6 +26,7 @@
       <template #ops="{ row }">
         <el-button v-if="row.status !== '已缴'" size="small" @click="showPayDialog(row)">收款</el-button>
         <el-button size="small" @click="showDetail(row)">详情</el-button>
+        <el-button size="small" type="danger" text @click="deleteOne(row)">删除</el-button>
         <el-dropdown style="margin-left:4px" @command="(cmd: string) => handlePrint(row, cmd)">
           <el-button size="small" :type="row.status === '已缴' ? 'success' : 'warning'" plain>打印<el-icon><ArrowDown /></el-icon></el-button>
           <template #dropdown>
@@ -36,6 +38,20 @@
         </el-dropdown>
       </template>
     </DataTable>
+
+    <el-dialog title="重复账单检查" v-model="dupVisible" width="900px">
+      <p class="dup-tip">
+        同一合同同一账期出现多张租金账单即为重复（抄表账单 MB- 是水电气独立账，不算重复）。
+        清理时每组保留一张：优先保留已有收款记录的，其次保留最早创建的；
+        组内若有多张都有收款记录，不会自动删除，请人工核对。
+      </p>
+      <DataTable :data="dupGroups" :columns="DUP_COLUMNS" row-key="key"
+        empty-title="没有发现重复账单" empty-description="同一合同同一账期只有一张租金账单时不会出现在这里" />
+      <template #footer>
+        <el-button @click="dupVisible = false">关闭</el-button>
+        <el-button type="danger" :loading="dupLoading" :disabled="dupRemoveCount === 0" @click="cleanupDuplicates">清理 {{ dupRemoveCount }} 张重复账单</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog title="手动创建账单" v-model="createVisible" width="520px" @open="onCreateOpen">
       <el-form :model="createForm" label-width="100px">
@@ -144,6 +160,14 @@ const COLUMNS: TableColumn[] = [
   { prop: 'status', label: '状态', width: 100, type: 'status', statusMap: BILL_STATUS },
   { label: '操作', width: 260, fixed: 'right', slot: 'ops' },
 ];
+const DUP_COLUMNS: TableColumn[] = [
+  { prop: 'contractNo', label: '合同编号', width: 150, type: 'mono' },
+  { prop: 'tenantName', label: '租客', width: 100 },
+  { prop: 'period', label: '账期', width: 90, type: 'mono' },
+  { prop: 'keepBillNo', label: '保留账单', width: 190 },
+  { prop: 'removeBillNos', label: '将删除', width: 190 },
+  { prop: 'note', label: '说明', minWidth: 220, tooltip: true },
+];
 const FEE_UNITS = ['元/月', '元/㎡/月', '元/吨', '元/度', '元/次', '元/年', '元/季', '一次性', '手工'];
 const FEE_COLUMNS: TableColumn[] = [
   { prop: 'name', label: '费用项目', width: 120 },
@@ -166,6 +190,7 @@ const selectedRows = ref<any[]>([]);
 const paying = ref(false); const payDialogVisible = ref(false); const currentBill = ref<any>(null);
 const payForm = reactive({ amount: 0, channel: '银行转账', transactionNo: '' });
 const creating = ref(false); const createVisible = ref(false); const contractOptions = ref<any[]>([]);
+const dupVisible = ref(false); const dupLoading = ref(false); const dupGroups = ref<any[]>([]); const dupRemoveCount = ref(0);
 const createForm = reactive<any>({ contractId: null, period: '', dueDate: '', ...Object.fromEntries(AMOUNT_FIELDS.map(f => [f.key, 0])) });
 const computedCreateTotal = computed(() => AMOUNT_FIELDS.reduce((s, f) => s + Number(createForm[f.key] || 0), 0));
 const detailVisible = ref(false); const billDetail = ref<any>(null);
@@ -268,10 +293,40 @@ async function batchDelete() {
   const n = selectedRows.value.length;
   try { await ElMessageBox.confirm('确定批量删除 ' + n + ' 条账单?', '批量删除', { type: 'warning' }); } catch { return; }
   let done = 0; const skipped: string[] = [];
-  for (const row of selectedRows.value) { try { await request.delete('/bills/' + row.id); done++; } catch { skipped.push(row.billNo + ': 删除失败'); } }
-  if (skipped.length) ElMessage.warning('成功删除 ' + done + ' 条，跳过 ' + skipped.length + ' 条\n' + skipped.slice(0, 5).join('；'));
+  for (const row of selectedRows.value) {
+    try { await request.delete('/bills/' + row.id); done++; }
+    // 失败原因要用后端文案（如「该账单已有收款记录……」），不要笼统写「删除失败」
+    catch (e: any) { skipped.push(row.billNo + '：' + (e?.response?.data?.message || '删除失败')); }
+  }
+  if (skipped.length) ElMessage.warning({ message: '成功删除 ' + done + ' 条，跳过 ' + skipped.length + ' 条 — ' + skipped.slice(0, 3).join('；'), duration: 6000 });
   else ElMessage.success('已删除 ' + done + ' 条账单');
   fetchData();
+}
+async function deleteOne(row: any) {
+  try { await ElMessageBox.confirm('确定删除账单 ' + row.billNo + '？删除后不可恢复。', '删除账单', { type: 'warning' }); } catch { return; }
+  try { await request.delete('/bills/' + row.id); ElMessage.success('账单已删除'); fetchData(); }
+  catch (e: any) { ElMessage.error(e?.response?.data?.message || '删除失败'); }
+}
+async function openDuplicates() {
+  dupVisible.value = true; dupLoading.value = true; dupGroups.value = []; dupRemoveCount.value = 0;
+  try {
+    const res = await request.get('/bills/duplicates');
+    dupGroups.value = res.data.groups || [];
+    dupRemoveCount.value = Number(res.data.removeCount || 0);
+    if (dupGroups.value.length === 0) ElMessage.success('没有发现重复账单');
+  } catch { dupVisible.value = false; } finally { dupLoading.value = false; }
+}
+async function cleanupDuplicates() {
+  try {
+    await ElMessageBox.confirm('将删除 ' + dupRemoveCount.value + ' 张重复账单（每组保留一张，优先保留有收款记录的），删除后不可恢复，确定继续？', '清理重复账单', { type: 'warning' });
+  } catch { return; }
+  dupLoading.value = true;
+  try {
+    const res: any = await request.post('/bills/duplicates/cleanup', {});
+    ElMessage.success(res.message || '已清理重复账单');
+    dupVisible.value = false;
+    fetchData();
+  } catch {} finally { dupLoading.value = false; }
 }
 onMounted(() => fetchData());
 </script>
@@ -285,4 +340,5 @@ h4 { margin: 0 0 8px; color: $n-900; font-size: 14px; }
 .fee-head { font-size: 12px; color: $n-600; }
 .fee-amount { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
 .fee-tip { margin: 12px 0 0; font-size: 12px; color: $n-600; line-height: 1.7; }
+.dup-tip { margin: 0 0 12px; font-size: 12px; color: $n-600; line-height: 1.7; }
 </style>
