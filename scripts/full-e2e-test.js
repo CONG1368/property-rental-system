@@ -49,7 +49,7 @@ async function checkGarbledText(page) {
 async function loginIfNeeded(page) {
   if (page.url().indexOf('/login') < 0) return false;
   await page.fill('input[placeholder="请输入用户名"]', 'admin').catch(() => {});
-  await page.fill('input[placeholder="请输入密码"]', 'admin123').catch(() => {});
+  await page.fill('input[placeholder="请输入密码"]', require('./admin-password.cjs')).catch(() => {});
   await page.click('button:has-text("登 录")').catch(() => {});
   await page.waitForTimeout(2000);
   return true;
@@ -94,7 +94,7 @@ async function navTo(page, hash, name) {
 
   // 输入凭证
   await page.fill('input[placeholder="请输入用户名"]', 'admin');
-  await page.fill('input[placeholder="请输入密码"]', 'admin123');
+  await page.fill('input[placeholder="请输入密码"]', require('./admin-password.cjs'));
   await page.click('button:has-text("登 录")');
   await page.waitForTimeout(2000);
 

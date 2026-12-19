@@ -10,7 +10,7 @@ async function j(method, url, body) {
 const results = [];
 function check(name, cond, detail) { results.push({ name, ok: !!cond, detail }); console.log((cond ? 'PASS:' : 'FAIL:') + ' ' + name + (detail ? '  => ' + detail : '')); }
 (async () => {
-  const login = await j('POST', '/auth/login', { username: 'admin', password: 'admin123' });
+  const login = await j('POST', '/auth/login', { username: 'admin', password: require('./admin-password.cjs') });
   check('login', login.body?.code === 200, 'code=' + login.body?.code);
   token = login.body?.data?.accessToken;
   check('token', !!token, token ? 'len=' + token.length : 'none');

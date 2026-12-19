@@ -78,7 +78,7 @@ echo     MySQL: net start MySQL80
 echo     Redis: redis-server.exe
 echo.
 echo   Then double-click: start-dev.bat
-echo   Login: admin / admin123
+echo   首次启动后请查看 backend\data\initial-admin-password.txt 获取管理员密码
 echo ============================================================
 echo.
 pause

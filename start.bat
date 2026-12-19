@@ -24,7 +24,7 @@ echo.
 echo ============================================================
 echo   Backend  API: http://localhost:3001
 echo   Frontend App: http://localhost:5173
-echo   Login:        admin / admin123
+echo   Login:        admin / 查看首次启动凭据文件
 echo ============================================================
 echo.
 

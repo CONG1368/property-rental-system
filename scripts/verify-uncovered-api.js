@@ -35,7 +35,7 @@ function check(name, cond, detail) {
   const stamp = Date.now();
 
   // ---------- 登录 ----------
-  const login = await j('POST', '/auth/login', { username: 'admin', password: 'admin123' });
+  const login = await j('POST', '/auth/login', { username: 'admin', password: require('./admin-password.cjs') });
   token = login.body && login.body.data ? login.body.data.accessToken : '';
   check('登录取得 token', !!token);
   if (!token) { console.log('无法登录，终止'); process.exit(2); }

@@ -55,10 +55,12 @@
 
 1. 双击安装包，按向导选择安装目录（默认 `%LOCALAPPDATA%\Programs\物业租赁综合管理系统`）。
 2. 安装完成后桌面/开始菜单出现「物业租赁综合管理系统」快捷方式。
-3. 首次启动自动完成：建库（SQLite）→ 迁移 → 同步表结构 → 创建默认管理员（`admin / admin123`）→ 生成演示数据（可关）。
-4. 登录即用，**无需手动配置数据库**。
+3. 首次启动自动完成：建库（SQLite）→ 迁移 → 同步表结构 → 创建管理员 → 生成演示数据（可关）。
+4. 登录账号为 `admin`；自动生成的初始密码保存在 `%APPDATA%\property-rental-system\data\initial-admin-password.txt`。首次登录后请删除该文件。**无需手动配置数据库**。
 
 > 数据存储位置：`%APPDATA%\property-rental-system\data\`（Electron `userData`，取 package.json 的 `name`）。`runtime/` 与安装包随包分发，无需手工放置。
+>
+> 从旧版本升级时，已有管理员密码不会被自动重置；请手动修改仍在使用的旧初始密码。旧 JWT 会因密钥轮换失效，用户需重新登录。开发/服务端部署的旧 `.env` 中若仍有短密钥，启动会被拒绝，请先换成新的随机密钥。
 
 ---
 
@@ -78,7 +80,7 @@
 
 | 用户名 | 密码 | 角色 |
 |--------|------|------|
-| admin | admin123 | 管理员 |
+| admin | 首次启动时生成并写入本地凭据文件 | 管理员 |
 
 > 首次登录后请立即修改密码。
 
@@ -96,7 +98,8 @@
 | DB_DIALECT | 数据库方言 | sqlite（可选 mysql） |
 | DB_HOST / DB_PORT / DB_NAME / DB_USER / DB_PASSWORD | MySQL 连接（仅 DB_DIALECT=mysql 时） | - |
 | REDIS_ENABLED | Redis 缓存 | true（连接失败自动降级，不影响业务） |
-| JWT_SECRET | JWT 签名密钥 | 内置默认（生产请修改） |
+| JWT_SECRET | JWT 签名密钥（至少 64 位随机字符） | Electron 首次启动时生成并保存在用户数据目录 |
+| ADMIN_INITIAL_PASSWORD | 可选的初始管理员密码 | 未设置时随机生成并写入本地凭据文件 |
 | CRON_ENABLED | 定时任务开关 | true |
 
 > 生产打包版在 `spawn-backend.ts` 中强制 `REDIS_ENABLED=false`、`DB_DIALECT=sqlite`。

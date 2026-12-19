@@ -652,7 +652,7 @@ export const config = {
     port: parseInt(process.env.REDIS_PORT || '6379', 10),
   },
   jwt: {
-    secret: process.env.JWT_SECRET || 'property-rental-jwt-secret-key',
+    secret: process.env.JWT_SECRET, // 必须由部署环境提供，不设公开默认值
     accessExpiry: '4h',
     refreshExpiry: '7d',
   },

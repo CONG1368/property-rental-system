@@ -2,9 +2,32 @@ import { spawn, ChildProcess } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as http from 'http';
+import { randomBytes } from 'crypto';
 import { app } from 'electron';
 
 let backendProcess: ChildProcess | null = null;
+
+function getOrCreateJwtSecret(dataDir: string): string {
+  if (process.env.JWT_SECRET?.trim()) return process.env.JWT_SECRET.trim();
+
+  const secretPath = path.join(dataDir, 'jwt-secret');
+  try {
+    return fs.readFileSync(secretPath, 'utf8').trim();
+  } catch (err: any) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  const secret = randomBytes(64).toString('hex');
+  try {
+    fs.writeFileSync(secretPath, secret, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    return secret;
+  } catch (err: any) {
+    if (err.code !== 'EEXIST') throw err;
+    const existingSecret = fs.readFileSync(secretPath, 'utf8').trim();
+    if (!existingSecret) throw new Error(`JWT secret file is empty: ${secretPath}`);
+    return existingSecret;
+  }
+}
 
 /** HTTP 健康检查轮询 — 确认后端端口已真正监听 */
 function waitForHealth(maxAttempts = 30, intervalMs = 500): Promise<void> {
@@ -110,7 +133,8 @@ export async function spawnBackend(): Promise<void> {
         DB_STORAGE: path.join(dataDir, 'database.sqlite'),
         REDIS_ENABLED: 'false',
         UPLOAD_DIR: uploadsDir,
-        JWT_SECRET: process.env.JWT_SECRET || 'property-rental-jwt-secret-key-2026',
+        JWT_SECRET: getOrCreateJwtSecret(dataDir),
+        ADMIN_INITIAL_PASSWORD_FILE: path.join(dataDir, 'initial-admin-password.txt'),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

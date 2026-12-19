@@ -1,5 +1,5 @@
 import app from './app.js';
-import { config } from './config/index.js';
+import { assertSecurityConfiguration, config } from './config/index.js';
 import { sequelize, connectDatabase, initAdminUser } from './config/database.js';
 import { connectRedis } from './config/redis.js';
 import { setupWebSocket } from './websocket/index.js';
@@ -98,6 +98,8 @@ function setupGlobalErrorHandlers(): void {
 }
 
 async function start() {
+  assertSecurityConfiguration();
+
   // Phase 0：启动日志
   setupStartupLogging();
   setupGlobalErrorHandlers();
@@ -129,7 +131,7 @@ async function start() {
       console.log('  ========================================');
       console.log(`   Server running on http://localhost:${config.port}`);
       console.log(`   Database: ${config.db.dialect === 'sqlite' ? 'SQLite (file)' : 'MySQL'}`);
-      console.log('   Login:    admin / admin123');
+      console.log('   Login:    admin / 查看首次启动凭据文件');
       console.log('  ========================================');
       console.log('');
       resolve();
