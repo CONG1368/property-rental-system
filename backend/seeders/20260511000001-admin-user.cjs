@@ -4,7 +4,11 @@ const bcrypt = require('bcryptjs');
 
 module.exports = {
   async up(queryInterface, Sequelize) {
-    const passwordHash = await bcrypt.hash('admin123', 12);
+    const initialPassword = process.env.ADMIN_INITIAL_PASSWORD;
+    if (!initialPassword) {
+      throw new Error('请先设置 ADMIN_INITIAL_PASSWORD，再运行管理员用户 seeder。');
+    }
+    const passwordHash = await bcrypt.hash(initialPassword, 12);
     await queryInterface.bulkInsert('users', [
       {
         username: 'admin',

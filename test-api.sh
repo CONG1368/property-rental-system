@@ -63,7 +63,13 @@ echo "  物业租赁综合管理系统 — API 全量测试 v4"
 echo "=========================================="
 echo ""
 
-curl -s -o "$TMPDIR/login.json" -X POST "$BASE/auth/login" -H "Content-Type: application/json" -d '{"username":"admin","password":"admin123"}' 2>/dev/null
+ADMIN_LOGIN_BODY=$(node -e "process.stdout.write(JSON.stringify({username:'admin',password:require('./scripts/admin-password.cjs')}))" 2>/dev/null)
+if [ -z "$ADMIN_LOGIN_BODY" ]; then
+  echo -e "\033[0;31m缺少管理员测试凭据，请设置 ADMIN_INITIAL_PASSWORD 或保留首次启动凭据文件\033[0m"
+  rm -rf "$TMPDIR"
+  exit 1
+fi
+curl -s -o "$TMPDIR/login.json" -X POST "$BASE/auth/login" -H "Content-Type: application/json" --data-binary "$ADMIN_LOGIN_BODY" 2>/dev/null
 TOKEN=$(node -e "try{var d=JSON.parse(require('fs').readFileSync('$TMPDIR/login.json','utf8'));process.stdout.write(d.data.accessToken)}catch(e){process.stdout.write('')}" 2>/dev/null)
 REFRESH_TOKEN=$(node -e "try{var d=JSON.parse(require('fs').readFileSync('$TMPDIR/login.json','utf8'));process.stdout.write(d.data.refreshToken)}catch(e){process.stdout.write('')}" 2>/dev/null)
 cp "$TMPDIR/login.json" "$TMPDIR/last_resp.json" 2>/dev/null
@@ -308,7 +314,7 @@ echo ""
 # ============================================================
 echo "========== 20. Auth =========="
 test_code "POST /auth/login 错误密码" POST "$BASE/auth/login" '{"username":"admin","password":"wrong"}' "401"
-test_api  "POST /auth/login 正确"     POST "$BASE/auth/login" '{"username":"admin","password":"admin123"}'
+test_api  "POST /auth/login 正确"     POST "$BASE/auth/login" "$ADMIN_LOGIN_BODY"
 if [ -n "$REFRESH_TOKEN" ]; then
   test_api "POST /auth/refresh" POST "$BASE/auth/refresh" "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
 else

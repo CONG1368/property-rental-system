@@ -25,7 +25,7 @@ const ok = (n, c, extra) => { c ? (pass++, console.log('PASS: ' + n + (extra ? '
   // 登录
   await page.goto('http://localhost:5173/#/login', { waitUntil: 'networkidle', timeout: 60000 });
   await page.fill('input[placeholder="请输入用户名"]', 'admin');
-  await page.fill('input[type="password"]', 'admin123');
+  await page.fill('input[type="password"]', require('./admin-password.cjs'));
   await page.click('.login-btn');
   await page.waitForTimeout(2500);
   ok('登录成功', page.url().includes('/dashboard'), page.url().split('#')[1]);

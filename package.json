@@ -2,6 +2,7 @@
   "name": "property-rental-system",
   "version": "1.0.5",
   "private": true,
+  "license": "MIT",
   "description": "物业租赁综合管理系统",
   "main": "dist/electron/main.js",
   "scripts": {

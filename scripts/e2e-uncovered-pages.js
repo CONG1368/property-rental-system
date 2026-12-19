@@ -66,7 +66,7 @@ function check(name, cond, detail) {
   async function login() {
     await page.goto(BASE + '/#/login', { waitUntil: 'networkidle', timeout: 60000 });
     await page.fill('input[placeholder="请输入用户名"]', 'admin');
-    await page.fill('input[placeholder="请输入密码"]', 'admin123');
+    await page.fill('input[placeholder="请输入密码"]', require('./admin-password.cjs'));
     await page.click('button:has-text("登 录")');
     await page.waitForTimeout(2500);
   }

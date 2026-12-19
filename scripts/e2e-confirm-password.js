@@ -3,7 +3,7 @@ const base = 'http://localhost:5173';
 const API = 'http://localhost:3001/api';
 
 async function apiLogin() {
-  const r = await fetch(API + '/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username:'admin', password:'admin123' }) });
+  const r = await fetch(API + '/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username:'admin', password:require('./admin-password.cjs') }) });
   const j = await r.json(); return j.data.accessToken;
 }
 async function apiCall(method, path, token, body) {
@@ -26,7 +26,7 @@ async function run() {
 
   await page.goto(base+'/#/login',{waitUntil:'networkidle'});
   await page.fill('input[placeholder="请输入用户名"]','admin');
-  await page.fill('input[placeholder="请输入密码"]','admin123');
+  await page.fill('input[placeholder="请输入密码"]',require('./admin-password.cjs'));
   await page.click('button[type="submit"], .el-button--primary');
   await page.waitForTimeout(1500);
   await page.goto(base+'/#/finance/invoices',{waitUntil:'networkidle'});
@@ -56,7 +56,7 @@ async function run() {
       // 再次作废并输入正确密码
       await row.locator('button:has-text("作废"), .el-button:has-text("作废")').click();
       await page.waitForTimeout(800);
-      await page.locator('.el-message-box input[type="password"]').fill('admin123');
+      await page.locator('.el-message-box input[type="password"]').fill(require('./admin-password.cjs'));
       await page.locator('.el-message-box__btns button:has-text("确认")').click();
       await page.waitForTimeout(1000);
       const afterVoid = await apiCall('GET','/invoices/'+invId,token);
@@ -65,7 +65,7 @@ async function run() {
   }
 
   // 清理
-  await apiCall('DELETE','/invoices/'+invId,token,{confirmPassword:'admin123'});
+  await apiCall('DELETE','/invoices/'+invId,token,{confirmPassword:require('./admin-password.cjs')});
   console.log(results.join('\n'));
   const fails = results.filter(r=>r.startsWith('FAIL'));
   await browser.close();

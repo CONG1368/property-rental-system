@@ -6,11 +6,9 @@
 
 A full-stack desktop application for property rental management, covering property management, tenant management, rent collection & dunning, full contract lifecycle, property operations, fire safety management, financial accounting, and report analysis.
 
-> **⚠ Copyright Notice**
+> **License**
 >
-> This project is for **personal study and research only**. Without explicit written authorization from the copyright holder, **any form of commercial use is strictly prohibited**
-> (including but not limited to selling, licensing, renting, commercial hosting, SaaS services, integration into commercial products, etc.).
-> Violators will be held legally liable. See [LICENSE](./LICENSE) for details.
+> This project is licensed under the **MIT License**, which permits use, modification, distribution, and commercial use, provided that copyright and license notices are retained. See [LICENSE](./LICENSE). Third-party dependencies and assets may have separate license terms.
 
 ## Tech Stack
 
@@ -40,13 +38,17 @@ A full-stack desktop application for property rental management, covering proper
 # 1. Install dependencies
 npm install
 
-# 2. Start development services (frontend + backend in parallel)
+# 2. Configure backend secrets in the root .env: JWT_SECRET (at least 64 random characters).
+#    Optionally set ADMIN_INITIAL_PASSWORD; otherwise a random initial admin password is generated.
+#    Generate a JWT secret with: node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+
+# 3. Start development services (frontend + backend in parallel)
 npm run dev
 ```
 
 - Frontend: http://localhost:5173
 - Backend: http://localhost:3001
-- Default credentials: `admin / admin123`
+- On first startup, the admin username is `admin`; the generated password is saved to `backend/data/initial-admin-password.txt`. Delete the file after logging in.
 
 ### Build & Package
 
@@ -213,22 +215,8 @@ Algorithm self-check (no real account required): `cd backend && npx tsx ../scrip
 
 ## Copyright & License
 
-This project is proprietary software, protected by the Copyright Law of the People's Republic of China and international copyright treaties.
-
-- **Permitted**: Personal study, research, education, and other non-commercial use
-- **Prohibited**: Without explicit written authorization from the copyright holder, **any form of commercial use is strictly prohibited**, including but not limited to:
-  - Selling, licensing, renting, or distributing this software or modified versions as a product/service to third parties
-  - Deploying in for-profit organizations for daily business operations
-  - Offering paid SaaS, hosting, implementation, or consulting services based on this software
-  - Embedding this software into commercial products for distribution
-  - Any direct or indirect act of deriving commercial benefit from this software
-
-Violators will be held legally liable.
-
-For commercial licensing, please contact the copyright holder via the GitHub platform.
-
-See [LICENSE](./LICENSE) for details.
+This project is licensed under the **MIT License**. It permits use, copying, modification, merging, publication, distribution, sublicensing, and sale of copies, provided that the copyright and license notices are included. See [LICENSE](./LICENSE) for the full text. Third-party dependencies, trademarks, and assets not owned by the project authors are not automatically licensed under MIT.
 
 ---
 
-© 2025-2026 CONG1368. All Rights Reserved.
+© 2025-2026 CONG1368. Licensed under the MIT License.

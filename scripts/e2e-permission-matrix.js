@@ -4,10 +4,10 @@ const base = 'http://localhost:5173';
 // 通过 API 重置权限到默认（清理测试产物）
 async function apiReset() {
   try {
-    const login = await fetch(base.replace('5173','3001') + '/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username:'admin', password:'admin123' }) });
+    const login = await fetch(base.replace('5173','3001') + '/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username:'admin', password:require('./admin-password.cjs') }) });
     const j = await login.json();
     const token = j.data.accessToken;
-    await fetch('http://localhost:3001/api/permissions/reset', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+token }, body: JSON.stringify({ confirmPassword:'admin123' }) });
+    await fetch('http://localhost:3001/api/permissions/reset', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+token }, body: JSON.stringify({ confirmPassword:require('./admin-password.cjs') }) });
   } catch (e) {}
 }
 
@@ -19,7 +19,7 @@ async function run() {
 
   await page.goto(base + '/#/login', { waitUntil: 'networkidle' });
   await page.fill('input[placeholder="请输入用户名"]', 'admin');
-  await page.fill('input[placeholder="请输入密码"]', 'admin123');
+  await page.fill('input[placeholder="请输入密码"]', require('./admin-password.cjs'));
   await page.click('button[type="submit"], .el-button--primary');
   await page.waitForTimeout(1500);
 
@@ -74,7 +74,7 @@ async function run() {
   ok('7. 错误密码被拒绝(二次确认)且弹窗未关', !!(errToast && errToast.includes('二次确认')) && (await page.locator('.el-dialog').isVisible()), errToast);
 
   // 8. correct password -> save success (read LAST message)
-  await page.fill('.el-dialog input[type="password"]', 'admin123');
+  await page.fill('.el-dialog input[type="password"]', require('./admin-password.cjs'));
   await page.click('text=确认执行');
   await page.waitForTimeout(1200);
   const msgs = await page.locator('.el-message').allTextContents();

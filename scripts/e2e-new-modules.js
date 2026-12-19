@@ -8,7 +8,7 @@ const PAGES = [['16-银行对账', '#/finance/bank-reconciliation'], ['17-成本
   const page = await (await browser.newContext({ locale: 'zh-CN', viewport: { width: 1920, height: 1080 } })).newPage();
   await page.goto('http://localhost:5173/#/login', { waitUntil: 'networkidle' });
   await page.fill('input[placeholder="请输入用户名"]', 'admin');
-  await page.fill('input[placeholder="请输入密码"]', 'admin123');
+  await page.fill('input[placeholder="请输入密码"]', require('./admin-password.cjs'));
   await page.click('button:has-text("登 录")');
   await page.waitForTimeout(2500);
   for (const [name, hash] of PAGES) {

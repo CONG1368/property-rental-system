@@ -36,7 +36,7 @@ echo.
 echo ============================================================
 echo   Backend  API: http://localhost:3001
 echo   Frontend App: http://localhost:5173
-echo   Login:        admin / admin123
+echo   Login:        admin / 查看 backend\data\initial-admin-password.txt
 echo.
 echo   Keep this window open. Press Ctrl+C to stop.
 echo ============================================================

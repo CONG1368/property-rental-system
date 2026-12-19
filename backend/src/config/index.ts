@@ -8,6 +8,7 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
 const dbDialect = (process.env.DB_DIALECT || 'sqlite') as 'sqlite' | 'mysql';
+const jwtSecret = process.env.JWT_SECRET?.trim() || '';
 
 export const config = {
   port: parseInt(process.env.PORT || '3001', 10),
@@ -35,7 +36,7 @@ export const config = {
   },
 
   jwt: {
-    secret: process.env.JWT_SECRET || 'property-rental-jwt-secret-key-2026',
+    secret: jwtSecret,
     accessExpiry: 14400,   // 4小时（秒）
     refreshExpiry: 604800,  // 7天（秒）
   },
@@ -51,3 +52,9 @@ export const config = {
     ],
   },
 };
+
+export function assertSecurityConfiguration(): void {
+  if (config.jwt.secret.length < 64) {
+    throw new Error('JWT_SECRET 必须配置为至少 64 个字符的随机密钥；请在 .env 中设置。');
+  }
+}

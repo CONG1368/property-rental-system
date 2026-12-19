@@ -42,7 +42,7 @@ function waitEvent(received, event, timeoutMs) {
 }
 
 (async () => {
-  const login = await j('POST', '/auth/login', { username: 'admin', password: 'admin123' });
+  const login = await j('POST', '/auth/login', { username: 'admin', password: require('./admin-password.cjs') });
   token = login.body?.data?.accessToken || '';
   check('登录取得 token', !!token);
   if (!token) process.exit(2);

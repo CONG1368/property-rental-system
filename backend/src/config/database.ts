@@ -1,5 +1,6 @@
 import { Sequelize } from 'sequelize';
 import { config } from './index.js';
+import { randomBytes } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -131,25 +132,48 @@ export async function connectDatabase(): Promise<void> {
 }
 
 export async function initAdminUser(): Promise<void> {
-  try {
-    const bcryptMod = await import('bcryptjs');
-    const bcrypt = bcryptMod.default;
-    const UserModule = await import('../models/User.js');
-    const User = UserModule.default;
-    const existing = await User.findOne({ where: { username: 'admin' } });
-    if (!existing) {
-      const hash = await bcrypt.hash('admin123', 12);
-      await User.create({
-        username: 'admin',
-        passwordHash: hash,
-        displayName: '系统管理员',
-        role: '管理员',
-        permissions: {},
-        status: '正常',
-      });
-      console.log('[DB] Admin user created (admin / admin123)');
+  const bcryptMod = await import('bcryptjs');
+  const bcrypt = bcryptMod.default;
+  const UserModule = await import('../models/User.js');
+  const User = UserModule.default;
+  const existing = await User.findOne({ where: { username: 'admin' } });
+  if (existing) return;
+
+  const passwordFile = process.env.ADMIN_INITIAL_PASSWORD_FILE ||
+    path.join(config.db.storage ? path.dirname(config.db.storage) : path.join(process.cwd(), 'data'), 'initial-admin-password.txt');
+  const configuredPassword = process.env.ADMIN_INITIAL_PASSWORD?.trim();
+  let initialPassword = configuredPassword;
+
+  if (!initialPassword) {
+    fs.mkdirSync(path.dirname(passwordFile), { recursive: true });
+    try {
+      initialPassword = fs.readFileSync(passwordFile, 'utf8').match(/^password=(.+)$/m)?.[1];
+    } catch (err: any) {
+      if (err.code !== 'ENOENT') throw err;
     }
-  } catch (err: any) {
-    console.error('[DB] Failed to init admin:', err.message);
+
+    if (!initialPassword) {
+      initialPassword = randomBytes(24).toString('base64url');
+      try {
+        fs.writeFileSync(passwordFile, `username=admin\npassword=${initialPassword}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      } catch (err: any) {
+        if (err.code !== 'EEXIST') throw err;
+        initialPassword = fs.readFileSync(passwordFile, 'utf8').match(/^password=(.+)$/m)?.[1];
+        if (!initialPassword) throw new Error(`初始管理员凭据文件格式无效：${passwordFile}`);
+      }
+    }
   }
+
+  const hash = await bcrypt.hash(initialPassword, 12);
+  await User.create({
+    username: 'admin',
+    passwordHash: hash,
+    displayName: '系统管理员',
+    role: '管理员',
+    permissions: {},
+    status: '正常',
+  });
+  console.log(configuredPassword
+    ? '[DB] Admin user created from ADMIN_INITIAL_PASSWORD configuration'
+    : `[DB] Admin user created; read the initial password from ${passwordFile} and delete that file after use`);
 }

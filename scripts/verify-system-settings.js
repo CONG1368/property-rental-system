@@ -13,7 +13,7 @@ async function req(method, path, body, token) {
 
 (async () => {
   // 1 管理员登录
-  const login = await req('POST', '/auth/login', { username: 'admin', password: 'admin123' });
+  const login = await req('POST', '/auth/login', { username: 'admin', password: require('./admin-password.cjs') });
   ok('管理员登录', login.status === 200 && !!login.json?.data?.accessToken);
   const adminToken = login.json?.data?.accessToken;
 
@@ -26,7 +26,7 @@ async function req(method, path, body, token) {
   ok('PUT 无确认返回403', putNo.status === 403, 'HTTP ' + putNo.status);
 
   // 4 PUT 带正确 confirmPassword -> 200
-  const putOk = await req('PUT', '/system-configs/company_name_for_print', { configValue: '测试公司', confirmPassword: 'admin123' }, adminToken);
+  const putOk = await req('PUT', '/system-configs/company_name_for_print', { configValue: '测试公司', confirmPassword: require('./admin-password.cjs') }, adminToken);
   ok('PUT 带确认成功', putOk.status === 200 && putOk.json?.code === 200, 'HTTP ' + putOk.status);
 
   // 5 非管理员（收租员）只读放行

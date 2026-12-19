@@ -8,7 +8,7 @@ async function call(method, path, token, body) {
   return r.status;
 }
 const ROLES = [
-  ['admin', 'admin123'], ['收租员', '123456'], ['收租主管', '123456'], ['会计', '123456'],
+  ['admin', require('./admin-password.cjs')], ['收租员', '123456'], ['收租主管', '123456'], ['会计', '123456'],
   ['财务主管', '123456'], ['出纳', '123456'], ['维修工', '123456'], ['总经理', '123456'], ['合同主管', '123456'],
 ];
 const USER_MAP = { '收租员': 't_rent', '收租主管': 't_renthead', '会计': 't_acct', '财务主管': 't_fin', '出纳': 't_csh', '维修工': 't_worker', '总经理': 't_gm', '合同主管': 't_ct' };
@@ -26,7 +26,7 @@ function bodyFor(method, path, cnt, password) {
   return undefined;
 }
 (async () => {
-  const adminTok = await login('admin', 'admin123');
+  const adminTok = await login('admin', require('./admin-password.cjs'));
   for (const [role] of ROLES) {
     const uname = USER_MAP[role]; if (!uname) continue;
     await call('POST', '/users', adminTok, { username: uname, password: '123456', displayName: role + '-T', role });
@@ -46,7 +46,7 @@ function bodyFor(method, path, cnt, password) {
   let cnt = 0;
   for (const [role, cases] of Object.entries(M)) {
     const uname = role === 'admin' ? 'admin' : USER_MAP[role];
-    const pwd = role === 'admin' ? 'admin123' : '123456';
+    const pwd = role === 'admin' ? require('./admin-password.cjs') : '123456';
     const tok = await login(uname, pwd);
     for (const [method, path, allowed] of cases) {
       cnt++;

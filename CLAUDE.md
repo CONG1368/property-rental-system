@@ -65,7 +65,7 @@ node scripts/generate-manual-pdf.js
 node scripts/generate-proposal-pdf.js
 ```
 
-**默认登录凭据：** `admin / admin123`（数据库首次启动自动创建）
+**首次管理员账号：** 用户名 `admin`；首次启动时随机生成密码并保存到数据库目录下的 `initial-admin-password.txt`，首次登录后删除该文件。开发环境 JWT_SECRET 必须配置为至少 64 位随机字符串。
 
 **版本号**：仅根目录 `package.json` 中的 `version` 字段决定打包版本号。发版前先修改此字段，然后执行 `npm run build` 全量构建。构建产物输出到 `release/` 目录（NSIS 安装包 setup exe + blockmap + latest.yml）。
 
